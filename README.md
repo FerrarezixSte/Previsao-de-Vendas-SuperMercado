@@ -69,6 +69,19 @@ Principais achados:
 
 Linhas repetidas na chave ficam uma vez só; as cópias vão para a quarentena como `duplicado`.
 
+## Painel
+
+![Painel de vendas e qualidade](painel/painel.png)
+
+Painel interativo com a série histórica, sazonalidade, lojas e famílias, eventos (terremoto, feriados, petróleo),
+os achados da análise exploratória e o placar de data quality. Para ver, baixe `painel/index.html` e abra no navegador
+(precisa de internet para carregar a biblioteca de gráficos), ou ative o GitHub Pages no repositório.
+
+- `painel/preparar_painel.py` gera os dados do painel a partir dos CSVs do Kaggle e do resultado de `03_data_quality`.
+- `painel/exportar_html.py` monta o `index.html` com os dados embutidos.
+- `painel/dashboard_databricks.sql` tem as consultas para montar o mesmo painel no **Databricks AI/BI Dashboard**
+  (um dataset por bloco, lendo as tabelas Silver e `favorita_controle.data_quality`).
+
 ## Como rodar
 
 1. Crie uma conta no [Databricks Free Edition](https://www.databricks.com/learn/free-edition) e importe a pasta `notebooks/`.
@@ -92,4 +105,10 @@ notebooks/
 ├── 06_eda_transacoes.py   cobertura, relação com vendas e unidades por compra
 ├── 07_eda_feriados.py     tipos de feriado e efeito do feriado nacional nas vendas
 └── 08_eda_petroleo.py     evolução do preço e relação com as vendas
+painel/
+├── index.html                painel interativo (abre no navegador)
+├── painel.png                imagem do painel
+├── preparar_painel.py        gera os dados do painel
+├── exportar_html.py          monta o index.html com os dados embutidos
+└── dashboard_databricks.sql  consultas do mesmo painel no Databricks
 ```
