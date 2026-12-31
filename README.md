@@ -4,7 +4,7 @@ Pipeline de dados completo no **Databricks** (Free Edition), da ingestão à pre
 arquitetura medalhão **Bronze → Silver → Gold** em **PySpark + Delta Lake**, regras de negócio,
 modelos de previsão (**baseline sazonal × Holt-Winters × LightGBM**) e resumos automáticos por loja gerados por **LLM**.
 
-> 🚧 Em construção: Bronze, Silver, data quality e análise exploratória prontos; Gold, modelos e LLM nas próximas etapas.
+> 🚧 Em construção: Bronze, Silver, data quality, análise exploratória e Gold prontos; modelos e LLM nas próximas etapas.
 
 ## Base de dados
 
@@ -24,18 +24,13 @@ Os arquivos não fazem parte do repositório: baixe no Kaggle e envie para o Vol
 
 ## Arquitetura
 
-```
-Kaggle (CSV) ──▶ Volume raw ──▶ BRONZE ──▶ SILVER ──▶ GOLD ──▶ ML ──▶ LLM
-                               cópia fiel   tipos,     regras de   features,   resumo
-                               + rastreio   qualidade, negócio e   modelos e   por loja
-                                            quarentena KPIs        métricas
-```
+![Arquitetura de dados](reports/figures/arquitetura.png)
 
 | Camada | Schema | O que faz |
 |---|---|---|
 | Bronze | `favorita_bronze` | CSV → Delta sem alterar o conteúdo (tudo como texto) + arquivo de origem, data de ingestão e id da carga |
 | Silver | `favorita_silver` | tipos, nomes em português, duplicados, regras de qualidade e **quarentena** das linhas inválidas com o motivo |
-| Gold | `favorita_gold` | regras de negócio e KPIs |
+| Gold | `favorita_gold` | regras de negócio; calendário, venda por loja × dia e loja × mês, família × mês e indicadores por loja |
 | ML | `favorita_ml` | tabela de features, previsões e métricas |
 | Controle | `favorita_controle` | log de cada execução e relatório de qualidade |
 
@@ -69,18 +64,30 @@ Principais achados:
 
 Linhas repetidas na chave ficam uma vez só; as cópias vão para a quarentena como `duplicado`.
 
-## Painel
+### Regras de negócio da Gold
 
-![Painel de vendas e qualidade](painel/painel.png)
+| Regra | O que diz |
+|---|---|
+| RN01 | A loja só entra a partir da primeira venda (8 lojas abriram durante a base) |
+| RN02 | Loja aberta no dia = vendeu algo em alguma família |
+| RN03 | Médias por dia usam só dias de loja aberta |
+| RN04 | Feriado da loja = nacional, regional do estado dela ou local da cidade dela |
+| RN05 | Só conta feriado efetivo (não transferido) |
+| RN06 | Dia de pagamento = dia 15 e último dia do mês |
+| RN07 | Período do terremoto = 16/04 a 15/05/2016 |
+| RN08 | Venda extrema fica no total, mas é contada por dia |
+| RN09 | Transação ausente fica nula, não zero |
+| RN10 | Mês apto para treino = mês inteiro na base e loja vendendo desde o início do mês |
 
-Painel interativo com a série histórica, sazonalidade, lojas e famílias, eventos (terremoto, feriados, petróleo),
-os achados da análise exploratória e o placar de data quality. Para ver, baixe `painel/index.html` e abra no navegador
-(precisa de internet para carregar a biblioteca de gráficos), ou ative o GitHub Pages no repositório.
+| Tabela | Grão | Linhas |
+|---|---|---|
+| `calendario` | dia | 1.688 |
+| `vendas_loja_dia` | loja × dia | 84.207 |
+| `vendas_loja_mes` | loja × mês (base dos modelos) | 2.808, sendo 2.746 aptas para treino |
+| `vendas_familia_mes` | família × mês | 1.848 |
+| `kpi_loja` | loja | 54 |
 
-- `painel/preparar_painel.py` gera os dados do painel a partir dos CSVs do Kaggle e do resultado de `03_data_quality`.
-- `painel/exportar_html.py` monta o `index.html` com os dados embutidos.
-- `painel/dashboard_databricks.sql` tem as consultas para montar o mesmo painel no **Databricks AI/BI Dashboard**
-  (um dataset por bloco, lendo as tabelas Silver e `favorita_controle.data_quality`).
+O notebook termina com conferências (somas da Gold = soma da Silver, chaves únicas, nenhuma loja antes da inauguração) e para se alguma falhar.
 
 ## Como rodar
 
@@ -90,10 +97,12 @@ os achados da análise exploratória e o placar de data quality. Para ver, baixe
 4. Rode `01_bronze` e `02_silver`, nesta ordem.
 5. Rode `03_data_quality` (avalia a Bronze; pode rodar antes ou depois da Silver).
 6. Rode os notebooks de EDA (`04` a `08`), em qualquer ordem.
+7. Rode `09_gold` (depende da Silver).
 
 ## Estrutura
 
 ```
+docs/arquitetura.py        gera o diagrama da arquitetura
 notebooks/
 ├── 00_config.py    configuração única (catálogo, schemas, caminhos e funções de gravação e log)
 ├── 00_setup.py     cria schemas e Volume
@@ -104,11 +113,11 @@ notebooks/
 ├── 05_eda_lojas.py        cidade, tipo e cluster × volume de vendas
 ├── 06_eda_transacoes.py   cobertura, relação com vendas e unidades por compra
 ├── 07_eda_feriados.py     tipos de feriado e efeito do feriado nacional nas vendas
-└── 08_eda_petroleo.py     evolução do preço e relação com as vendas
-painel/
-├── index.html                painel interativo (abre no navegador)
-├── painel.png                imagem do painel
-├── preparar_painel.py        gera os dados do painel
-├── exportar_html.py          monta o index.html com os dados embutidos
-└── dashboard_databricks.sql  consultas do mesmo painel no Databricks
+├── 08_eda_petroleo.py     evolução do preço e relação com as vendas
+└── 09_gold.py             regras de negócio, calendário, venda por loja (dia e mês), família e KPIs por loja
 ```
+
+## Painéis
+
+- **Artefato Claude** (`scripts/preparar_painel.py`): gera os arquivos do painel a partir dos CSVs e do placar de qualidade.
+- **Databricks AI/BI Dashboard** (`dashboards/dashboard_databricks.sql`): um dataset SQL por bloco, lendo as tabelas Silver e `favorita_controle.data_quality`.
